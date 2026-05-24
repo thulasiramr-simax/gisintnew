@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Indiranagara · Jeevargi (Kalaburagi) — 3D GIS Product</title>
+
+<script src="https://unpkg.com/cesium@1.124.0/Build/Cesium/Cesium.js"></script>
+<link href="https://unpkg.com/cesium@1.124.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+
+<style>
+  :root{color-scheme:dark;--bg:#0b0e14;--panel:#11161f;--panel2:#161c27;
+    --border:#232c3b;--text:#e6edf3;--muted:#8b949e;--accent:#3b82f6;--ok:#3fb950}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;
+    font-family:"Segoe UI",system-ui,sans-serif;color:var(--text)}
+  button{font-family:inherit;cursor:pointer}
+
+  #splash{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:16px;
+    transition:opacity .5s}
+  #splash.hide{opacity:0;pointer-events:none}
+  #splash h1{margin:0;font-size:19px;font-weight:600}
+  #splash p{margin:0;font-size:13px;color:var(--muted)}
+  .spin{width:30px;height:30px;border:3px solid var(--border);
+    border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+  #splash.err .spin{display:none}
+  #splash .e{display:none;color:#f85149;font-size:13px;max-width:420px;text-align:center}
+  #splash.err .e{display:block}#splash.err p{display:none}
+
+  #hdr{position:absolute;top:0;left:0;right:0;height:54px;z-index:20;display:flex;
+    align-items:center;gap:13px;padding:0 18px;background:#11161f;
+    border-bottom:1px solid var(--border)}
+  #hdr svg.mark{width:28px;height:28px}
+  #hdr b{font-size:14px}#hdr .sub{font-size:10px;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.05em}
+  #dsWrap{margin-left:auto;display:flex;align-items:center;background:#0d1119;
+    border:1px solid var(--border);border-radius:8px;padding:0 3px;height:36px}
+  #dsSel{background:transparent;border:0;color:var(--text);font-family:inherit;
+    font-size:12.5px;padding:6px 8px;outline:none;cursor:pointer;
+    max-width:230px}
+  #dsSel option{background:#0d1119;color:var(--text)}
+  #views{display:flex;gap:4px;background:#0d1119;
+    border:1px solid var(--border);border-radius:8px;padding:3px}
+  #views button{display:flex;align-items:center;gap:6px;background:transparent;
+    border:0;color:var(--muted);font-size:12.5px;padding:7px 13px;border-radius:6px}
+  #views button:hover{color:var(--text)}
+  #views button.on{background:var(--accent);color:#fff}
+  #views button svg{width:14px;height:14px}
+  #base{display:flex;gap:3px;background:#0d1119;border:1px solid var(--border);
+    border-radius:8px;padding:3px}
+  #base button{background:transparent;border:0;color:var(--muted);
+    font-size:12px;padding:7px 11px;border-radius:6px}
+  #base button:hover{color:var(--text)}
+  #base button.on{background:var(--accent);color:#fff}
+  #dot{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+  #dot i{width:8px;height:8px;border-radius:50%;background:var(--ok);
+    box-shadow:0 0 6px var(--ok)}
+
+  #cesium{position:absolute;top:54px;left:0;right:0;bottom:0}
+  .cesium-viewer-bottom,.cesium-widget-credits{display:none!important}
+
+  .card{background:rgba(17,22,31,.95);border:1px solid var(--border);
+    border-radius:12px;backdrop-filter:blur(6px);box-shadow:0 8px 26px rgba(0,0,0,.45)}
+  #panel{position:absolute;top:68px;left:14px;width:248px;z-index:8;padding:13px 15px}
+  #panel .t{font-size:11px;color:var(--muted);font-weight:600;
+    text-transform:uppercase;letter-spacing:.07em;margin:0 0 8px}
+  #panel .g{margin-bottom:12px}#panel .g:last-child{margin-bottom:0}
+  .ly{display:flex;align-items:center;gap:9px;padding:6px 0;font-size:13px;cursor:pointer}
+  .ly .sw{width:12px;height:12px;border-radius:3px;flex:none;
+    border:1px solid rgba(255,255,255,.18)}
+  .ly .sw.dot{border-radius:50%}.ly .sw.line{height:4px;border-radius:1px}
+  .ly .nm{flex:1}.ly .ct{font-size:10px;color:var(--muted);background:var(--panel2);
+    padding:1px 7px;border-radius:9px}
+  .ly.off{opacity:.4}
+
+  #info{position:absolute;top:68px;right:14px;width:280px;max-height:74vh;
+    overflow:auto;z-index:8;padding:13px 15px;display:none}
+  #info .h{display:flex;justify-content:space-between;align-items:center}
+  #info .h b{font-size:13px}#info .h .x{color:var(--muted);cursor:pointer;font-size:15px}
+  #info .k{font-size:10px;color:var(--accent);text-transform:uppercase;margin:3px 0 8px}
+  #info #iSV{margin-top:11px;width:100%;display:flex;align-items:center;
+    justify-content:center;gap:7px;background:var(--accent);color:#fff;
+    border:0;border-radius:8px;padding:9px;font-size:12.5px}
+  #info #iSV:hover{filter:brightness(1.1)}
+  #info #iSV svg{width:14px;height:14px}
+  #info table{width:100%;border-collapse:collapse}
+  #info td{padding:4px;border-bottom:1px solid var(--border);font-size:12px}
+  #info td:first-child{color:var(--muted);width:42%}
+
+  #reset{position:absolute;bottom:16px;left:14px;z-index:8;padding:8px 13px;
+    font-size:12px;display:flex;align-items:center;gap:7px}
+  #reset svg{width:14px;height:14px}
+  #spin{position:absolute;bottom:142px;left:14px;z-index:8;padding:8px 13px;
+    font-size:12px;display:flex;align-items:center;gap:7px}
+  #spin svg{width:14px;height:14px}
+  #spin.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  #calib{position:absolute;bottom:184px;left:14px;z-index:8;padding:8px 13px;
+    font-size:12px;display:flex;align-items:center;gap:7px;cursor:pointer}
+  #calib svg{width:14px;height:14px}
+  #calib.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  #zoom{position:absolute;bottom:58px;left:14px;z-index:8;padding:0;
+    display:flex;flex-direction:column;overflow:hidden}
+  #zoom button{width:40px;height:36px;background:transparent;border:0;
+    color:var(--text);font-size:20px;line-height:1}
+  #zoom button:hover{background:var(--panel2)}
+  #zoom button:first-child{border-bottom:1px solid var(--border)}
+  #foot{position:absolute;bottom:9px;right:14px;z-index:8;font-size:10px;color:#5a6472}
+  /* legend (only renders when buildings are loaded) */
+  #legend{position:absolute;bottom:28px;right:14px;z-index:8;padding:10px 13px;
+    max-width:200px;font-size:11.5px;display:none}
+  #legend .t{font-size:10px;color:var(--muted);font-weight:600;
+    text-transform:uppercase;letter-spacing:.07em;margin:0 0 7px}
+  #legend .row{display:flex;align-items:center;gap:8px;padding:2.5px 0}
+  #legend .sw{width:11px;height:11px;border-radius:2.5px;flex:none;
+    border:1px solid rgba(255,255,255,.18)}
+  /* Type ⇄ Tax-status segmented control */
+  #bmode{display:flex;background:var(--panel2);border:1px solid var(--border);
+    border-radius:7px;padding:2px;margin:0 0 8px}
+  #bmode button{flex:1;background:transparent;border:0;color:var(--muted);
+    font-size:11.5px;padding:5px 6px;border-radius:5px;cursor:pointer;
+    font-weight:500}
+  #bmode button.on{background:var(--accent);color:#fff;font-weight:600}
+  #bmode button:not(.on):hover{color:var(--text)}
+  /* building search */
+  #bsearch{display:flex;gap:6px;margin:0 0 9px}
+  #bsearch input{flex:1;background:var(--panel2);border:1px solid var(--border);
+    color:var(--text);border-radius:7px;padding:6px 9px;font-size:12px;outline:none}
+  #bsearch input:focus{border-color:var(--accent)}
+  #bsearch button{background:var(--accent);border:0;color:#fff;border-radius:7px;
+    padding:6px 11px;font-size:12px;cursor:pointer}
+  #bsearch button:hover{filter:brightness(1.1)}
+  #bsearch .miss{color:#f85149;font-size:11px;margin-top:5px;display:none}
+  #hint{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:8;
+    padding:7px 14px;font-size:12px;color:#c9d1d9;display:none}
+
+  /* Google Street View overlay */
+  #sv{position:absolute;top:54px;left:0;right:0;bottom:0;z-index:14;
+    display:none;background:#0b0e14}
+  #svpano{position:absolute;inset:0}
+  #svmsg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    z-index:2;padding:12px 20px;font-size:13px;text-align:center;
+    line-height:1.5;max-width:460px;color:#c9d1d9}
+  #svClose{position:absolute;top:14px;right:14px;z-index:3;padding:8px 14px;
+    font-size:12.5px;display:flex;align-items:center;gap:7px;color:var(--text)}
+  #svClose svg{width:14px;height:14px}
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <svg width="52" height="52" viewBox="0 0 48 48" fill="none">
+    <path d="M24 6 L40 15 V33 L24 42 L8 33 V15 Z" stroke="#3b82f6" stroke-width="2.4"
+      fill="rgba(59,130,246,.12)"/><path d="M24 6 V42 M8 15 L40 33 M40 15 L8 33"
+      stroke="#3b82f6" stroke-width="1.2" opacity=".5"/></svg>
+  <h1>Indiranagara · Jeevargi (Kalaburagi)</h1><p>Loading 3D GIS product…</p>
+  <div class="spin"></div><div class="e" id="serr"></div>
+</div>
+
+<div id="hdr">
+  <svg class="mark" viewBox="0 0 48 48" fill="none">
+    <path d="M24 6 L40 15 V33 L24 42 L8 33 V15 Z" stroke="#3b82f6" stroke-width="2.4"
+      fill="rgba(59,130,246,.12)"/></svg>
+  <div><b id="hdrTitle">Loading…</b><div class="sub" id="hdrSub">3D GIS Product</div></div>
+  <div id="dsWrap" title="Switch dataset" style="display:none">
+    <select id="dsSel"></select>
+  </div>
+  <div id="views">
+    <button id="vOrtho" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg>Aerial</button>
+    <button id="vMesh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>3D View</button>
+    <button id="vStreet">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="9" r="3"/><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Z"/></svg>Street View</button>
+  </div>
+  <div id="base">
+    <button id="bSat" class="on">Satellite</button>
+    <button id="bRoad">Road map</button>
+    <button id="bNone">No basemap</button>
+  </div>
+  <div id="dot"><i></i><span id="st">starting…</span></div>
+</div>
+
+<div id="cesium"></div>
+
+<div id="panel" class="card">
+  <div class="g"><div class="t">Layers</div><div id="L1"></div></div>
+  <div class="g" id="vecGroup">
+    <div class="t">Survey Vectors</div>
+    <div id="bmode">
+      <button id="bmType" class="on" title="Colour buildings by construction type">Type</button>
+      <button id="bmTax" title="Colour buildings by tax-paid status (placeholder data)">Tax status</button>
+    </div>
+    <div id="bsearch">
+      <input id="bsInp" type="search" placeholder="Find building #…" inputmode="numeric"/>
+      <button id="bsBtn">Go</button>
+    </div>
+    <div id="bsMiss" class="miss" style="display:none">not found</div>
+    <div id="L2"></div>
+  </div>
+</div>
+
+<div id="legend" class="card">
+  <div class="t" id="legendTitle">Building types</div>
+  <div id="legendBody"></div>
+</div>
+
+<div id="info" class="card">
+  <div class="h"><b id="iT"></b><span class="x" onclick="hideInfo()">✕</span></div>
+  <div class="k" id="iK"></div><table id="iTab"></table>
+  <button id="iSV" onclick="svHere()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="9" r="2.5"/><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Z"/></svg>
+    View this spot in Street View</button>
+</div>
+
+<div id="zoom" class="card">
+  <button id="zIn" title="Zoom in (+)">+</button>
+  <button id="zOut" title="Zoom out (−)">−</button>
+</div>
+<div id="spin" class="card" title="Auto-rotate the 3D mesh 360°">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v5h-5"/></svg>360°</div>
+<div id="reset" class="card">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M3 12a9 9 0 1 0 3-6.7M3 3v5h5"/></svg>Reset view</div>
+<div id="calib" class="card"
+     title="Measure the polygon-to-ortho offset by clicking two corresponding points">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg>Calibrate</div>
+<div id="hint" class="card"></div>
+
+<div id="sv">
+  <div id="svpano"></div>
+  <button id="svClose" class="card">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to 3D</button>
+  <div id="svmsg" class="card"></div>
+</div>
+
+<div id="foot">Drone survey · EPSG:32643 · © Google · CesiumJS · build 2026-05-23c</div>
+
+<script>
+"use strict";
+let M=null,viewer=null,tileset=null,ortho=null,home=null,meshRow=null,orthoRow=null;
+// `home` = the small survey-vector pocket. `siteRect` = the FULL ortho/mesh
+// footprint (~240 m north of the pocket) — that's where the mesh + ortho are,
+// so camera presets must frame this, not the vector pocket.
+let siteRect=null;
+let baseSat=null,baseRoad=null;
+// The mesh keeps its TRUE survey elevation, but the ortho is forced to
+// ellipsoid 0 (Cesium has no terrain model here). The Indira Nagara Terra
+// tileset's ground sits at ellipsoidal height ~320 m: the 3MX SRSOrigin has
+// h=0, so local Z == ellipsoidal h. Sampling the converted tiles, the real
+// ground floor is ~320 m (abs-min of per-tile min-Z 319.9; matches the old
+// Terra mesh's 319.8) and rooftops/trees reach ~348 m. The full-bbox min of
+// 314 was a few junk-fringe outlier verts, not the ground — using it left the
+// mesh floating ~6 m. Drop the tileset by (320 - clearance) so its ground sits
+// right on the ortho, just clear of the globe so depthTestAgainstTerrain
+// doesn't bury it.
+// MESH_GROUND_Z is no longer used — the mesh ground height is now MEASURED at
+// load time from the tileset's own bounding volume (see "Seat the mesh" below)
+// instead of hardcoded, so any 3MX/Terra mesh seats correctly. Only the small
+// clearance remains tunable: how far the mesh ground sits above the ortho/globe
+// (a few cm-m, just enough that depthTestAgainstTerrain doesn't bite).
+// 1 m felt fine top-down but is visibly a "floating slab" in oblique 3D
+// views — the ortho/basemap reads as the actual ground while the mesh
+// hovers above it. 0.05 m (5 cm) is just enough clearance to keep
+// depthTestAgainstTerrain from z-fighting the mesh against the globe,
+// while looking sealed to the ground from any camera angle.
+const MESH_CLEARANCE=0.05;     // m the mesh ground sits above the ortho plane
+const ds={}, BLDG_INDEX={},
+      $=id=>document.getElementById(id), setSt=m=>$("st").textContent=m;
+const serr=m=>{$("splash").classList.add("err");$("serr").textContent=m;};
+
+const STY={boundary:{c:"#f0883e",k:"poly",w:3,f:"transparent"},
+ // DXF-derived topographic layers (raichur.build_dxf_vectors):
+ aoi:{c:"#ec4899",k:"poly",w:3,f:"transparent"},                    // pink AOI line
+ buildings:{c:"#f0c000",k:"poly",w:1,f:"rgba(240,192,0,.28)"},      // building footprints (Hatch)
+ building_outlines:{c:"#8b949e",k:"line",w:1},                      // open polylines
+ roads:{c:"#58a6ff",k:"line",w:2},                                  // road centerlines
+ infrastructure:{c:"#a371f7",k:"line",w:1},                         // walls/ditches/steps
+ pois:{c:"#3fb950",k:"dot",s:7},                                    // points of interest (default; per-type overrides via POI_TYPES)
+ building_labels:{c:"#ffffff",k:"label",s:12},                      // orphan-ID text labels (no dot)
+ // Shapefile-derived admin / cadastral / survey layers (raichur.build_shp):
+ // distinct colours so a user toggling them on top of the ortho + mesh
+ // can tell which layer is which at a glance. Polygons render as
+ // outline-only (transparent fill) for the admin ones -- otherwise they'd
+ // visually swallow the slum boundary they enclose.
+ district_boundary:{c:"#dc2626",k:"poly",w:3,f:"transparent"},      // red - 172x118 km, hidden by default
+ town_boundary:    {c:"#f97316",k:"poly",w:3,f:"transparent"},      // orange - 8x6 km
+ ward_boundary:    {c:"#eab308",k:"poly",w:2,f:"transparent"},      // yellow - 8x6 km
+ cadastral:        {c:"#22d3ee",k:"poly",w:0.6,f:"rgba(34,211,238,.05)"}, // cyan, very faint fill - 587 plots, must stay readable
+ // transport + hydrography are POLYGON geometries in this delivery
+ // (roads-as-filled-corridors, water bodies as polygons), not lines --
+ // so k="poly" gets the right legend swatch and the fill is a faint
+ // tint so the polygons read as "areas" not solid blobs.
+ transport:        {c:"#60a5fa",k:"poly",w:1.5,f:"rgba(96,165,250,.20)"}, // blue road corridors
+ hydrography:      {c:"#06b6d4",k:"poly",w:1.5,f:"rgba(6,182,212,.25)"},  // cyan-blue water polygons
+ survey_lines:     {c:"#e3b341",k:"line",w:1},                      // yellow survey lines (LineString)
+ survey_points:    {c:"#a78bfa",k:"dot",s:5},                       // purple survey points
+ polygon:{c:"#3b82f6",k:"poly",w:1,f:"rgba(59,130,246,.22)"},
+ line:{c:"#e3b341",k:"line",w:2},point:{c:"#3fb950",k:"dot",s:6},
+ centroid:{c:"#a371f7",k:"dot",s:5},location:{c:"#f85149",k:"dot",s:9}};
+
+// Per-type building colours. The Hatch polygons are spatially-tagged with
+// their nearest Building XXX outline (see _tag_hatch_types_from_outlines)
+// so ~99 % of polygons carry a `type` property the legend reads.
+const BTY={
+ "Building RCC":         {c:"#3b82f6", f:"rgba(59,130,246,.32)",  label:"RCC (concrete)"},
+ "Building Shed":        {c:"#94a3b8", f:"rgba(148,163,184,.32)", label:"Shed"},
+ "Building Tiled":       {c:"#b45309", f:"rgba(180,83,9,.34)",    label:"Tiled-roof"},
+ "Building Under Cons":  {c:"#f59e0b", f:"rgba(245,158,11,.34)",  label:"Under construction"},
+ "Building Ruin":        {c:"#b91c1c", f:"rgba(185,28,28,.32)",   label:"Ruin"},
+ "Temporary Shed":       {c:"#eab308", f:"rgba(234,179,8,.34)",   label:"Temporary shed"},
+ "Roof Extension":       {c:"#a78bfa", f:"rgba(167,139,250,.30)", label:"Roof extension"},
+ "_default":             {c:"#f0c000", f:"rgba(240,192,0,.28)",   label:"Other / untyped"},
+};
+
+// Per-POI-type colour + dot size. 234 Trees would swamp the legend if every
+// type were equal, so trees stay green/small and the rarer civic POIs
+// (Schools, Temples, Water Tanks, Wells, Landmarks) are bigger/brighter.
+const POI_TYPES={
+ "Tree":       {c:"#22c55e", s:5,  label:"Tree"},
+ "Light Pole": {c:"#facc15", s:6,  label:"Light pole"},
+ "Manhole":    {c:"#94a3b8", s:6,  label:"Manhole"},
+ "GCP":        {c:"#ef4444", s:8,  label:"Ground control point"},
+ "School":     {c:"#3b82f6", s:11, label:"School"},
+ "Water Tank": {c:"#06b6d4", s:9,  label:"Water tank"},
+ "Well":       {c:"#0891b2", s:8,  label:"Well"},
+ "Landmark":   {c:"#ec4899", s:10, label:"Landmark"},
+ "Temple":     {c:"#f97316", s:11, label:"Temple"},
+ "_default":   {c:"#3fb950", s:6,  label:"Other"},
+};
+
+// Tax-status palette (PLACEHOLDER data — see build_dxf_vectors._add_tax_status).
+const BTX={
+ "paid":     {c:"#16a34a", f:"rgba(22,163,74,.34)",   label:"Tax paid"},
+ "unpaid":   {c:"#dc2626", f:"rgba(220,38,38,.32)",   label:"Tax unpaid"},
+ "pending":  {c:"#3b82f6", f:"rgba(59,130,246,.32)",  label:"Under construction"},
+ "exempt":   {c:"#6b7280", f:"rgba(107,114,128,.30)", label:"Exempt (ruin)"},
+ "unknown":  {c:"#9ca3af", f:"rgba(156,163,175,.22)", label:"Unknown"},
+ "_default": {c:"#9ca3af", f:"rgba(156,163,175,.22)", label:"Unknown"},
+};
+let bldgMode="type";          // "type" or "tax" — drives building colours + legend
+
+// Resolve a building entity's category for the current bldgMode.
+function bldgKey(en){
+ const p=en.properties; if(!p)return "_default";
+ if(bldgMode==="tax"){
+  const v=p.tax_status&&p.tax_status.getValue&&p.tax_status.getValue();
+  return v||"unknown";
+ }
+ const t=p.type&&p.type.getValue&&p.type.getValue();
+ return t||"_default";
+}
+function bldgPalette(){return bldgMode==="tax"?BTX:BTY;}
+
+// (Re)paint every building polygon according to bldgMode + the active palette.
+function applyBuildingStyle(){
+ if(!ds["buildings"])return;
+ const PAL=bldgPalette();
+ for(const en of ds["buildings"].entities.values){
+  if(!en.polygon)continue;
+  const k=bldgKey(en);
+  const s=PAL[k]||PAL._default;
+  en.polygon.material=new Cesium.ColorMaterialProperty(
+   Cesium.Color.fromCssColorString(s.f));
+  en.polygon.outline=true;
+  en.polygon.outlineColor=Cesium.Color.fromCssColorString(s.c);
+ }
+}
+
+// (Re)render the legend card from the current bldgMode + entity counts.
+function renderLegend(){
+ if(!ds["buildings"])return;
+ const PAL=bldgPalette(), counts={};
+ for(const en of ds["buildings"].entities.values){
+  const k=bldgKey(en); counts[k]=(counts[k]||0)+1;
+ }
+ const body=$("legendBody"); body.innerHTML="";
+ const title=$("legendTitle"); if(title){
+  title.textContent=bldgMode==="tax"?"Tax status (placeholder)":"Building types";
+ }
+ // skip the "_default" stub if there's a real-named bucket carrying the rest
+ for(const k of Object.keys(PAL)){
+  if(k==="_default" && (counts["unknown"]||0)>0)continue;
+  const n=counts[k]||0; if(!n)continue;
+  const r=document.createElement("div"); r.className="row";
+  r.innerHTML='<span class="sw" style="background:'+PAL[k].f
+   +';border-color:'+PAL[k].c+'"></span>'
+   +'<span style="flex:1">'+PAL[k].label+'</span>'
+   +'<span style="color:var(--muted);font-size:10px">'+n+'</span>';
+  body.appendChild(r);
+ }
+}
+
+function setBldgMode(m){
+ if(m===bldgMode)return;
+ bldgMode=m;
+ $("bmType").classList.toggle("on",m==="type");
+ $("bmTax").classList.toggle("on",m==="tax");
+ applyBuildingStyle();
+ renderLegend();
+}
+
+function lyRow(par,{c,k,label,count,on,fn}){
+ const r=document.createElement("div");r.className="ly"+(on?"":" off");
+ const sw=document.createElement("span");
+ sw.className="sw"+(k==="dot"?" dot":k==="line"?" line":"");sw.style.background=c;
+ const nm=document.createElement("span");nm.className="nm";nm.textContent=label;
+ r.append(sw,nm);
+ if(count!=null){const x=document.createElement("span");x.className="ct";
+  x.textContent=count;r.append(x);}
+ r.onclick=()=>{const v=r.classList.contains("off");r.classList.toggle("off",!v);fn(v);};
+ par.appendChild(r);
+ return r;
+}
+// Key → human label + formatter for the info card. Anything not in the map
+// falls through with the raw key name.
+const KEY_LABEL={
+ name:"Building #", type:"Type", source:"Geometry source",
+ area_m2:"Area", length_m:"Length", width_m:"Width",
+ tax_status:"Tax status", tax_status_source:"Tax data source",
+ surface:"Surface", kind:"Kind", Layer:"DXF layer",
+};
+const _UNITS={area_m2:" m²", length_m:" m", width_m:" m"};
+// KML metadata fields (Name/tessellate/extrude/visibility) are pure file-format
+// noise — they leak into Cesium's entity properties when a KML is loaded and
+// show up as ugly rows in the info card. Always skipped. tax_status_source is
+// shown as a small "(placeholder)" annotation on the pill, not a separate row.
+const HIDE_KEYS=new Set(["tessellate","extrude","visibility","tax_status_source"]);
+function _fmt(k,v,props){
+ if(k==="tax_status"){
+  const pal=BTX[v]||BTX._default;
+  const src=props&&props["tax_status_source"]&&props["tax_status_source"].getValue
+   &&props["tax_status_source"].getValue();
+  const placeholder=src==="placeholder"
+   ?' <span style="color:var(--muted);font-size:10px">(placeholder)</span>':'';
+  return '<span style="display:inline-block;padding:2px 8px;border-radius:9px;'
+   +'background:'+pal.f+';color:'+pal.c+';font-weight:600;font-size:11px">'
+   +String(v||"?")+'</span>'+placeholder;
+ }
+ if(typeof v==="number" && _UNITS[k]){
+  return (Math.round(v*100)/100).toFixed(2)+_UNITS[k];
+ }
+ return v;
+}
+function showInfo(e){
+ const p=e.properties;if(!p){hideInfo();return;}
+ const rows=p.propertyNames.map(n=>[n,p[n].getValue()])
+  .filter(([k,v])=>v!=null&&v!==""&&!k.startsWith("_")&&!HIDE_KEYS.has(k));
+ if(!rows.length){hideInfo();return;}
+ // Title prefers the explicit building number, falling back to feature type.
+ const nm=p["name"]&&p["name"].getValue();
+ const ty=(p["type"]&&p["type"].getValue())||(p["_type"]&&p["_type"].getValue());
+ $("iT").textContent=nm?("Building #"+nm):(ty||"Feature");
+ $("iK").textContent=ty||"";
+ // Heads-up when DXF-text area_m2 and the min-bbox L×W disagree by >25%. The
+ // DXF area comes from the surveyor's text label (truth for cadastral records);
+ // L×W is computed from the polygon's minimum bounding rectangle (gives true
+ // wall dimensions). They differ when the footprint isn't a clean rectangle.
+ const am=p["area_m2"]&&p["area_m2"].getValue&&p["area_m2"].getValue();
+ const lm=p["length_m"]&&p["length_m"].getValue&&p["length_m"].getValue();
+ const wm=p["width_m"]&&p["width_m"].getValue&&p["width_m"].getValue();
+ let note="";
+ if(am>0&&lm>0&&wm>0){
+  const bb=lm*wm, ratio=Math.abs(am-bb)/Math.max(am,bb);
+  if(ratio>0.25){
+   note='<tr><td colspan="2" style="color:var(--muted);'
+    +'font-size:10.5px;font-style:italic;padding:6px 4px 2px;'
+    +'border-bottom:0;line-height:1.4">L×W is the min-area bounding '
+    +'rectangle; area is the DXF cadastral label. Differ here by '
+    +Math.round(ratio*100)+' % — footprint isn’t a clean rectangle.</td></tr>';
+  }
+ }
+ $("iTab").innerHTML=rows.map(([k,v])=>{
+  if(k==="name")return "";          // shown in the title
+  const label=KEY_LABEL[k]||k;
+  return `<tr><td>${label}</td><td>${_fmt(k,v,p)}</td></tr>`;
+ }).join("")+note;
+ $("info").style.display="block";
+}
+// clicked a bare spot on the 3D mesh / ground (not a survey feature)
+function showSpot(lon,lat){
+ $("iT").textContent="Picked location";
+ $("iK").textContent="3D mesh point";
+ $("iTab").innerHTML=
+  `<tr><td>Longitude</td><td>${lon.toFixed(6)}</td></tr>`+
+  `<tr><td>Latitude</td><td>${lat.toFixed(6)}</td></tr>`;
+ $("info").style.display="block";
+}
+// red marker dropped where the user clicked on the mesh
+let pickMarker=null;
+function setPickMarker(cart){
+ if(!pickMarker)pickMarker=viewer.entities.add({point:{pixelSize:15,
+  color:Cesium.Color.fromCssColorString("#f85149"),
+  outlineColor:Cesium.Color.WHITE,outlineWidth:2,
+  disableDepthTestDistance:Number.POSITIVE_INFINITY}});
+ pickMarker.position=cart;pickMarker.show=true;
+}
+function hideInfo(){$("info").style.display="none";
+ if(pickMarker)pickMarker.show=false;}
+window.hideInfo=hideInfo;
+// "View this spot in Street View" — jump Google SV to the clicked feature
+window.svHere=()=>{const p=window.__pick;
+ if(p&&p.length===2)street(p[0],p[1]);else street();};
+
+async function loadVector(l){
+ const s=STY[l.id]||STY.point;
+ const d=await Cesium.GeoJsonDataSource.load(l.url,{
+  stroke:Cesium.Color.fromCssColorString(s.c),strokeWidth:s.w||2,
+  fill:Cesium.Color.fromCssColorString(s.f||"rgba(0,0,0,0)"),clampToGround:true});
+ for(const en of d.entities.values){
+  if(en.billboard){
+   en.billboard=undefined;
+   // building_labels (k="label") points render as text only — no dot. Any
+   // other Point feature gets a coloured dot with a dark outline.
+   if(s.k!=="label"){
+    // POIs get per-type colour/size from POI_TYPES (Tree/School/GCP/...);
+    // everything else uses the layer's STY entry.
+    let pc=s.c, ps=s.s||6;
+    if(l.id==="pois"){
+     const tp=en.properties&&en.properties.type;
+     const tv=tp&&tp.getValue&&tp.getValue();
+     const tt=POI_TYPES[tv]||POI_TYPES._default;
+     pc=tt.c; ps=tt.s;
+    }
+    en.point=new Cesium.PointGraphics({color:Cesium.Color.fromCssColorString(pc),
+     pixelSize:ps,outlineColor:Cesium.Color.BLACK,outlineWidth:1,
+     // clamp the dot onto the ground surface — Cesium clamps to the 3D mesh
+     // too, so the points sit ON the mesh instead of floating above it
+     heightReference:Cesium.HeightReference.CLAMP_TO_GROUND,
+     disableDepthTestDistance:Number.POSITIVE_INFINITY});
+   } else {
+    // Text-only label at the point. Reuses the polygon-label styling so the
+    // orphan IDs look identical to the auto-labels generated for named
+    // building polygons.
+    const np=en.properties&&en.properties.name;
+    const nm=np&&np.getValue&&np.getValue();
+    if(nm){en.label=new Cesium.LabelGraphics({text:String(nm),
+     font:"600 "+(s.s||12)+"px 'Segoe UI',sans-serif",
+     fillColor:Cesium.Color.fromCssColorString(s.c),
+     outlineColor:Cesium.Color.fromCssColorString("#0b0e14"),outlineWidth:4,
+     style:Cesium.LabelStyle.FILL_AND_OUTLINE,
+     verticalOrigin:Cesium.VerticalOrigin.CENTER,
+     heightReference:Cesium.HeightReference.CLAMP_TO_GROUND,
+     disableDepthTestDistance:Number.POSITIVE_INFINITY});}
+   }
+  }
+  // Polygon features. For the buildings layer we colour each polygon by its
+  // `type` property (Building RCC, Shed, Tiled, …) using the BTY palette,
+  // and the auto-label combines name + area_m2 ("210 · 32 m²").
+  if(en.polygon){
+   if(l.id==="buildings"){
+    // index this entity for the search box ("Jump to building #…"). The
+    // visual colour is set by applyBuildingStyle() below using the current
+    // bldgMode, so per-feature material is delegated, not done here.
+    const npp=en.properties&&en.properties.name;
+    const nmm=npp&&npp.getValue&&npp.getValue();
+    if(nmm)BLDG_INDEX[String(nmm)]=en;
+   }
+   const np=en.properties&&en.properties.name;
+   const nm=np&&np.getValue&&np.getValue();
+   if(nm){try{
+    const h=en.polygon.hierarchy.getValue();
+    const ps=(h&&h.positions)||h;
+    en.position=Cesium.BoundingSphere.fromPoints(ps).center;
+    // area_m2 = DXF cadastral text label (only ~87 % of polygons have it).
+    // Fall back to length_m × width_m (min-bbox dims, present on 100 %)
+    // so EVERY labelled building shows a square-metre figure on the map.
+    const ap=en.properties&&en.properties.area_m2;
+    const av=ap&&ap.getValue&&ap.getValue();
+    let areaShown=av;
+    if(areaShown==null){
+     const lp=en.properties&&en.properties.length_m;
+     const wp=en.properties&&en.properties.width_m;
+     const lv=lp&&lp.getValue&&lp.getValue();
+     const wv=wp&&wp.getValue&&wp.getValue();
+     if(lv>0&&wv>0)areaShown=lv*wv;
+    }
+    const labelText=(areaShown!=null)
+     ? String(nm)+" · "+(+areaShown).toFixed(0)+" m²"
+     : String(nm);
+    en.label=new Cesium.LabelGraphics({text:labelText,
+     font:"600 13px 'Segoe UI',sans-serif",fillColor:Cesium.Color.WHITE,
+     outlineColor:Cesium.Color.fromCssColorString("#0b0e14"),outlineWidth:4,
+     style:Cesium.LabelStyle.FILL_AND_OUTLINE,
+     verticalOrigin:Cesium.VerticalOrigin.CENTER,
+     heightReference:Cesium.HeightReference.CLAMP_TO_GROUND,
+     disableDepthTestDistance:Number.POSITIVE_INFINITY});
+   }catch(e){console.warn("label",e);}}
+  }}
+ await viewer.dataSources.add(d);d.show=l.id!=="centroid";ds[l.id]=d;
+ return d.entities.values.length;
+}
+
+// --- first-person street-view controls --------------------------------------
+let streetOn=false; const keys=new Set();
+function setCtrl(fp){
+ const c=viewer.scene.screenSpaceCameraController;
+ // first-person: left-drag = look around 360°, keys = walk
+ c.enableRotate=!fp; c.enableTilt=!fp; c.enableTranslate=!fp;
+ c.enableZoom=true; c.enableLook=fp;
+}
+window.addEventListener("keydown",e=>{if(streetOn)keys.add(e.key.toLowerCase());});
+window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
+function walkTick(){
+ if(!streetOn||!keys.size)return;
+ const cam=viewer.camera, step=0.6;            // metres per frame
+ if(keys.has("w")||keys.has("arrowup"))cam.moveForward(step);
+ if(keys.has("s")||keys.has("arrowdown"))cam.moveBackward(step);
+ if(keys.has("a")||keys.has("arrowleft"))cam.moveLeft(step);
+ if(keys.has("d")||keys.has("arrowright"))cam.moveRight(step);
+ if(keys.has("q"))cam.moveDown(step);
+ if(keys.has("e"))cam.moveUp(step);
+}
+
+// 360° auto-orbit. Bulletproof: lookAt a valid target with a CLAMPED
+// range + fixed pitch (can't fly to space), then just spin via rotateRight.
+let autoOrbit=false;
+function setSpin(on){
+ const cam=viewer.camera;
+ if(on&&tileset&&tileset.boundingSphere){
+  // orbit pivot = the EXACT 3D point clicked; else clicked lon/lat; else mesh centre
+  let target=tileset.boundingSphere.center;
+  if(window.__pickC){
+   target=window.__pickC;
+  }else if(window.__pick&&window.__pick.length===2){
+   const h=Cesium.Cartographic.fromCartesian(target).height;
+   target=Cesium.Cartesian3.fromDegrees(window.__pick[0],window.__pick[1],h);
+  }
+  let range=Cesium.Cartesian3.distance(cam.positionWC,target);
+  if(!isFinite(range))range=tileset.boundingSphere.radius*1.5;
+  range=Math.min(4000,Math.max(20,range));        // never absurd -> never black
+  cam.lookAt(target,new Cesium.HeadingPitchRange(
+    cam.heading,Cesium.Math.toRadians(-30),range));
+  autoOrbit=true;
+ }else{
+  autoOrbit=false;
+  cam.lookAtTransform(Cesium.Matrix4.IDENTITY);    // hand control back
+ }
+ $("spin").classList.toggle("on",autoOrbit);
+}
+function orbitTick(){
+ if(!autoOrbit)return;
+ viewer.camera.rotateRight(0.004);                 // ~360° in ~26 s
+}
+
+// Cesium's built-in wheel zoom is unreliable here, so we drive zoom
+// ourselves. zoomBy dollies the camera along its view direction — works
+// from the wheel, the +/- buttons and the +/- keys, in every mode.
+function zoomBy(dir,frac){
+ if(!viewer)return;
+ const cam=viewer.camera;
+ const h=Cesium.Cartographic.fromCartesian(cam.positionWC).height;
+ if(dir<0&&h<4)return;          // don't tunnel through the ground
+ if(dir>0&&h>38000)return;      // don't fly off into space
+ const amt=Math.max(2,Math.abs(h)*frac);
+ if(dir<0)cam.zoomIn(amt);else cam.zoomOut(amt);
+}
+window.addEventListener("keydown",e=>{
+ if(e.key==="+"||e.key==="=")zoomBy(-1,0.45);
+ else if(e.key==="-"||e.key==="_")zoomBy(1,0.45);
+});
+
+function setMesh(v){            // toggle mesh + keep its panel row in sync
+ if(tileset)tileset.show=v;
+ if(meshRow)meshRow.classList.toggle("off",!v);
+}
+function setOrtho(v){           // toggle ortho + keep its panel row in sync
+ if(ortho)ortho.show=v;
+ if(orthoRow)orthoRow.classList.toggle("off",!v);
+}
+function setActive(id){
+ for(const b of["vOrtho","vMesh","vStreet"])
+  $(b).classList.toggle("on",b===id);
+}
+
+function exitStreet(){$("sv").style.display="none";}
+
+// Camera PRESETS. These do NOT toggle layers — the left panel owns layer
+// visibility (mesh + ortho + vectors independent). They only move the camera
+// and leave the Google Street View overlay if it was open.
+
+// AERIAL — flat top-down look at the whole area. Mode buttons ONLY change the
+// camera angle now — they no longer toggle layer visibility, so building
+// polygons / labels / measurements / mesh all stay on across modes. Use the
+// left-panel toggles to hide a specific layer when you want.
+function orthoMap(){
+ streetOn=false;setCtrl(false);setActive("vOrtho");exitStreet();setSpin(false);
+ $("hint").style.display="none";
+ const dst=siteRect||home;
+ if(dst)viewer.camera.flyTo({destination:dst,
+  orientation:{heading:0,pitch:Cesium.Math.toRadians(-90),roll:0},duration:1.6});
+}
+// 3D VIEW — oblique view over the surveyed area, so the 3D mesh is seen
+// SITTING IN the ortho photo (same location). Framed on the survey bbox, not
+// the full 950 m mesh, so the ortho context stays visible around it.
+function mesh3d(){
+ streetOn=false;setCtrl(false);setActive("vMesh");exitStreet();setSpin(false);
+ $("hint").style.display="none";
+ // Frame the MESH itself (the ortho sits right under it) — NOT the vector
+ // pocket, which is ~240 m away and would leave the mesh off-screen.
+ if(tileset)viewer.flyTo(tileset,{duration:1.6,
+  offset:new Cesium.HeadingPitchRange(0,Cesium.Math.toRadians(-35),0)});
+ else if(siteRect)viewer.camera.flyTo({destination:siteRect,duration:1.6});
+}
+// STREET VIEW — REAL Google Street View panoramas of the area. The drone
+// survey has no ground photos / 360° panoramas, so a true street view can
+// only come from Google's own imagery (nearest road within ~2 km).
+let gmapsP=null,svPano=null;
+function loadGmaps(key){
+ if(gmapsP)return gmapsP;
+ gmapsP=new Promise((res,rej)=>{
+  const s=document.createElement("script");
+  s.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(key)
+   +"&libraries=geometry&v=weekly";
+  s.async=true;s.onload=()=>res();s.onerror=()=>rej(new Error("script blocked"));
+  document.head.appendChild(s);
+ });
+ return gmapsP;
+}
+async function street(lon,lat){
+ streetOn=false;setActive("vStreet");setSpin(false);
+ $("sv").style.display="block";
+ const msg=$("svmsg");msg.style.display="block";
+ msg.textContent="Loading Google Street View…";
+ let key=window.__mk;
+ if(key===undefined){
+  try{key=(await(await fetch("/api/maps-key")).json()).key;}catch(e){key="";}
+  window.__mk=key;
+ }
+ if(!key){msg.textContent="No Google Maps key configured in backend/.env.";return;}
+ try{await loadGmaps(key);}
+ catch(e){msg.innerHTML="Could not load the Google Maps JavaScript API.<br>"+
+  "Enable <b>Maps JavaScript API</b> for this key in the Google Cloud console.";return;}
+ // location: a clicked survey feature if given, else the area centre
+ const c=(typeof lon==="number"&&typeof lat==="number")?[lon,lat]
+  :((M.home&&M.home.center)?M.home.center:[76.7700,17.0093]);
+ const target=new google.maps.LatLng(c[1],c[0]);
+ new google.maps.StreetViewService().getPanorama(
+  {location:target,radius:2000,
+   preference:google.maps.StreetViewPreference.NEAREST,
+   source:google.maps.StreetViewSource.OUTDOOR},
+  (data,status)=>{
+   if(status!=="OK"||!data||!data.location){
+    msg.innerHTML="No Google Street View imagery within 2 km of Indira Nagara.<br>"+
+     "<span style='color:#8b949e'>status: "+status+"</span>";return;}
+   msg.style.display="none";
+   const heading=google.maps.geometry.spherical.computeHeading(
+    data.location.latLng,target);
+   if(!svPano)
+    svPano=new google.maps.StreetViewPanorama($("svpano"),
+     {addressControl:true,fullscreenControl:false,
+      motionTracking:false,motionTrackingControl:false});
+   svPano.setPano(data.location.pano);
+   svPano.setPov({heading:heading,pitch:0});
+   svPano.setZoom(0);
+   svPano.setVisible(true);
+  });
+}
+$("vOrtho").onclick=orthoMap;$("vMesh").onclick=mesh3d;
+$("vStreet").onclick=street;$("reset").onclick=mesh3d;
+$("svClose").onclick=mesh3d;
+$("spin").onclick=()=>setSpin(!autoOrbit);   // toggle 360° auto-orbit
+
+// base-map toggle: Google hybrid satellite | Google road map | NONE.
+// "No basemap" hides Google entirely (its imagery here is mis-registered)
+// so you see ONLY the correctly-aligned ortho + 3D mesh + survey vectors.
+async function setBase(kind){
+ const road=(kind==="roadmap"), none=(kind==="none");
+ if(road&&!baseRoad){
+  try{
+   const g=await(await fetch("/api/google-tiles?kind=roadmap")).json();
+   if(g&&g.ok&&g.url)
+    baseRoad=viewer.imageryLayers.addImageryProvider(
+     new Cesium.UrlTemplateImageryProvider({url:g.url,maximumLevel:20,
+      credit:"Google"}),0);   // index 0 = below the satellite + ortho
+  }catch(e){}
+ }
+ if(baseRoad)baseRoad.show=road;
+ if(baseSat)baseSat.show=!road&&!none;
+ // blank (app-dark) globe behind the data when no basemap is selected
+ viewer.scene.globe.baseColor=Cesium.Color.fromCssColorString(
+  none?"#0b0e14":"#222428");
+ $("bSat").classList.toggle("on",!road&&!none);
+ $("bRoad").classList.toggle("on",road);
+ $("bNone").classList.toggle("on",none);
+}
+$("bSat").onclick=()=>setBase("satellite");
+$("bRoad").onclick=()=>setBase("roadmap");
+$("bNone").onclick=()=>setBase("none");
+
+// Active dataset slug. Populated from /api/datasets on first load; can change
+// when the user picks from the header dropdown.
+let DATASET=null;
+
+// Fetch the dataset registry once and populate the header <select>. Returns
+// the slug to load (URL ?ds=…, else the server-side default).
+// The dropdown is hidden when only ONE dataset is public — the typical
+// single-product case — so the header stays clean.
+async function loadDatasetList(){
+ let info;
+ try{ info=await(await fetch("/api/datasets")).json(); }
+ catch(e){ serr("Could not reach /api/datasets — is the backend running?");return null;}
+ const sel=$("dsSel"); sel.innerHTML="";
+ for(const d of info.datasets){
+  const o=document.createElement("option");
+  o.value=d.slug; o.textContent=d.name+(d.ready?"":" (not built)");
+  o.disabled=!d.ready;
+  sel.appendChild(o);
+ }
+ const url=new URL(location.href);
+ const want=url.searchParams.get("ds")||info.default;
+ const ok=info.datasets.find(d=>d.slug===want&&d.ready);
+ const fall=info.datasets.find(d=>d.ready);
+ const chosen=(ok||fall||{}).slug;
+ if(!chosen){ serr("No datasets are built yet. Run the build pipeline first.");return null;}
+ sel.value=chosen;
+ sel.onchange=()=>{
+  const slug=sel.value;
+  url.searchParams.set("ds",slug);
+  location.href=url.toString();   // full reload — cleanest dataset switch
+ };
+ // Dataset switcher chip is hidden in the UI (the URL ?ds=… still works).
+ return chosen;
+}
+
+async function init(){
+ if(typeof Cesium==="undefined"){serr("Could not load CesiumJS (check internet), then refresh.");return;}
+ DATASET=await loadDatasetList();
+ if(!DATASET)return;
+ try{M=await(await fetch("/api/datasets/"+encodeURIComponent(DATASET)+"/manifest")).json();
+     if(M.error)throw new Error(M.error);}
+ catch(e){serr("Could not load layer manifest for '"+DATASET+"' ("+e.message+")");return;}
+ // Update the header text from the manifest project metadata.
+ $("hdrTitle").textContent=M.project&&M.project.name?M.project.name:"3D GIS";
+ if(M.project&&M.project.description)$("hdrSub").textContent=M.project.description;
+ // Splash title likewise.
+ const splashH=document.querySelector("#splash h1");
+ if(splashH&&M.project&&M.project.name)splashH.textContent=M.project.name;
+ // Tab title too.
+ if(M.project&&M.project.name)document.title=M.project.name+" — 3D GIS";
+
+ Cesium.Ion.defaultAccessToken=undefined;
+
+ // Base layer: Google Maps (hybrid satellite) if the Map Tiles API is enabled
+ // on the key, else OpenStreetMap. Decided before the viewer is built.
+ let baseProv=null, gReason=null;
+ try{
+  const g=await(await fetch("/api/google-tiles")).json();
+  if(g&&g.ok&&g.url)
+   baseProv=new Cesium.UrlTemplateImageryProvider({url:g.url,maximumLevel:20,
+     credit:"Google"});
+  else gReason=(g&&(g.reason||"")) ;
+ }catch(e){gReason="fetch_failed";}
+ if(!baseProv)
+  baseProv=new Cesium.OpenStreetMapImageryProvider({url:"https://tile.openstreetmap.org/"});
+
+ viewer=new Cesium.Viewer("cesium",{
+  baseLayer:new Cesium.ImageryLayer(baseProv),
+  baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,
+  navigationHelpButton:false,animation:false,timeline:false,infoBox:false,
+  selectionIndicator:false,fullscreenButton:false});
+ viewer.scene.globe.depthTestAgainstTerrain=true;
+ // Disable atmospheric fog — the mesh is a small ~230 m patch, and Cesium's
+ // default fog desaturates the photogrammetry texture in the middle distance
+ // (the very band where the user is usually looking). Off = crisp colour all
+ // the way to the horizon at this scale.
+ viewer.scene.fog.enabled=false;
+ // Render at the device's physical pixel resolution. Cesium defaults to the
+ // browser's "CSS pixel" scale, which on a 200%-scaled Windows display is
+ // HALF the native pixels — making the mesh look soft. Capping at 2x avoids
+ // melting the GPU on 4x scale displays.
+ viewer.useBrowserRecommendedResolution=false;
+ viewer.resolutionScale=Math.min(window.devicePixelRatio||1,2);
+ // Hardware MSAA 4x. Cesium's default FXAA is a screen-space blur that
+ // smooths edges but also softens texture detail; MSAA 4x super-samples
+ // geometry edges WITHOUT touching the photogrammetry texture, so roof
+ // edges and thin features (poles, wires, branches) stop "staircasing"
+ // while the building textures stay crisp. 4 samples is the sweet spot
+ // (8 doubles GPU cost for marginal gain).
+ try{viewer.scene.msaaSamples=4;}catch(_){/* old Cesium: silently skip */}
+ // Camera-direction "headlight" -- the mesh GLBs are now flagged
+ // KHR_materials_unlit (drone-baked lighting is preserved as-is in the
+ // texture, no re-shading), so this light no longer affects the mesh.
+ // Kept for any future non-unlit 3D models added to the scene; safe to
+ // remove if no such models are ever added.
+ const headlight=new Cesium.DirectionalLight({
+  direction:Cesium.Cartesian3.clone(viewer.scene.camera.directionWC),
+  intensity:3.0});
+ viewer.scene.light=headlight;
+ viewer.scene.preRender.addEventListener(()=>{
+  Cesium.Cartesian3.clone(viewer.scene.camera.directionWC,headlight.direction);
+ });
+ viewer.scene.preRender.addEventListener(walkTick);   // street-view walking
+ viewer.scene.preRender.addEventListener(orbitTick);  // 360° auto-orbit
+ baseSat=viewer.imageryLayers.get(0);   // the base layer, for the Sat/Road toggle
+
+ // --- zoom: own wheel handler (Cesium's built-in one fails here) ---------
+ const ssc=viewer.scene.screenSpaceCameraController;
+ ssc.minimumZoomDistance=2;
+ ssc.maximumZoomDistance=40000;
+ ssc.enableZoom=false;               // disable Cesium's wheel zoom...
+ viewer.scene.canvas.addEventListener("wheel",e=>{   // ...and run our own
+  e.preventDefault();
+  zoomBy(e.deltaY<0?-1:1,0.2);
+ },{passive:false});
+ $("zIn").onclick=()=>zoomBy(-1,0.45);
+ $("zOut").onclick=()=>zoomBy(1,0.45);
+
+ if(gReason){
+  const h=$("hint");h.style.display="block";
+  h.textContent="Base map: OpenStreetMap (Google needs the 'Map Tiles API' "+
+   "enabled + billing on the key — reason: "+gReason+")";
+  setTimeout(()=>{if($("vStreet")&&!$("vStreet").classList.contains("on"))
+   h.style.display="none";},9000);
+ }
+
+ if(M.home&&M.home.bbox){const b=M.home.bbox;
+  home=Cesium.Rectangle.fromDegrees(b[0],b[1],b[2],b[3]);}
+ // The real mesh/ortho area — frame THIS, not the tiny vector pocket.
+ const sb=(M.layers.ortho&&M.layers.ortho.bounds)||(M.home&&M.home.bbox);
+ if(sb)siteRect=Cesium.Rectangle.fromDegrees(sb[0],sb[1],sb[2],sb[3]);
+ if(siteRect)viewer.camera.setView({destination:siteRect});
+ else if(home)viewer.camera.setView({destination:home});
+
+ // imagery (bounded — never global)
+ // Vector layers are GATED on the ortho's visibility — when the user
+ // toggles the ortho off, every survey vector (boundaries, cadastral,
+ // hydrography, points, ...) hides with it. When they flip it back on,
+ // each vector returns to whatever state the user had left it in (so
+ // a layer they'd manually turned off does NOT re-appear). The actual
+ // show flag = orthoVisible AND vecUserShown[id]. ApplyVecShow() is
+ // the single place that writes ds[id].show; the ortho's fn iterates
+ // ds and re-applies every layer.
+ const vecUserShown={};
+ let orthoVisible=true;
+ const applyVecShow=id=>{ if(ds[id]) ds[id].show=orthoVisible && (vecUserShown[id]!==false); };
+ if(M.layers.ortho.ready){
+  const o=M.layers.ortho,bn=o.bounds||(M.home&&M.home.bbox);
+  const op={url:o.url,maximumLevel:o.maxZoom};
+  if(bn){op.rectangle=Cesium.Rectangle.fromDegrees(bn[0],bn[1],bn[2],bn[3]);
+   op.minimumLevel=o.minZoom;}
+  ortho=viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider(op));
+  orthoRow=lyRow($("L1"),{c:"#1f6feb",k:"poly",label:"Orthophoto · 3 cm",count:null,on:true,
+   fn:v=>{
+    orthoVisible=v;
+    if(ortho)ortho.show=v;
+    // Re-apply every vector layer's show flag so they follow the ortho.
+    for(const id of Object.keys(ds)) applyVecShow(id);
+   }});
+ }
+
+ // 3D photogrammetry mesh (same scene)
+ if(M.layers.mesh.ready){
+  setSt("loading 3D mesh…");
+  try{
+   // Quality knobs — close-range photogrammetry needs every leaf tile.
+   //   maximumScreenSpaceError:1   pull the FINEST mesh LOD (was 4 = blobby
+   //                               near the camera; 1 = nearly-pixel-perfect
+   //                               refinement at the cost of more tile loads)
+   //   skipLevelOfDetail:false     no LOD skipping → smooth refinement, no
+   //                               mid-flight pop-in of intermediate tiles
+   //   preferLeaves:true           biases the loader toward deepest tiles
+   //                               first so the centre of the view crispens
+   //                               before peripheral coarse tiles arrive
+   //   cacheBytes/overflow         1 GB resident + 1 GB overflow keeps the
+   //                               whole ~230 m mesh patch in memory; without
+   //                               this Cesium evicts at the default 512 MB
+   //                               and tiles re-decode on every pan
+   //   dynamicScreenSpaceError:false  don't fog-out distant tiles — this
+   //                               dataset is small enough to render fully
+   tileset=await Cesium.Cesium3DTileset.fromUrl(M.layers.mesh.url,{
+     maximumScreenSpaceError:1,
+     skipLevelOfDetail:false,
+     preferLeaves:true,
+     cacheBytes:1073741824,
+     maximumCacheOverflowBytes:1073741824,
+     dynamicScreenSpaceError:false,
+   });
+   let fail=0;
+   tileset.tileFailed.addEventListener(e=>{fail++;
+     console.warn("tile failed",e);
+     const h=$("hint");h.style.display="block";
+     h.textContent="⚠ mesh tile errors: "+fail+" — "+((e&&e.message)||"see console");});
+   tileset.allTilesLoaded.addEventListener(()=>setSt("mesh fully loaded"));
+   // Seat the mesh ON the ortho. Earlier versions of this code used the
+   // ROOT bounding-box's halfZ (`cc.height - halfZ`) as the "ground"
+   // height, but that includes sparse outlier verts at the very bottom
+   // of the survey area — for the Indira Nagara mesh the root box
+   // reaches z=314m while the real ground is at z≈320m, so the mesh
+   // floated ~6 m. The fix is robust statistics: walk every tile in
+   // the tileset tree, collect each tile's local min-Z, sort them, and
+   // take the 10th percentile as the "true ground" — outliers stay in
+   // the bottom 5-10 % but the 10th percentile is at the actual ground.
+   try{
+    const tj=await (await fetch(M.layers.mesh.url)).json();
+    // Recursive walker: pull every (cz - |hz|) it finds.
+    const minsZ=[];
+    (function walk(node){
+     if(!node)return;
+     const bv=node.boundingVolume;
+     if(bv && bv.box){
+      const b=bv.box, cz=b[2], hz=Math.abs(b[11]);
+      minsZ.push(cz-hz);
+     }
+     for(const c of (node.children||[]))walk(c);
+    })(tj.root);
+    minsZ.sort((a,b)=>a-b);
+    // 10th percentile -- outliers cluster in the bottom decile; this
+    // lands on the FIRST genuine-ground tile in a sorted list.
+    const groundLocal = minsZ.length
+     ? minsZ[Math.floor(minsZ.length*0.10)]
+     : tj.root.boundingVolume.box[2] - Math.abs(tj.root.boundingVolume.box[11]);
+    // Root box centre's ellipsoidal height (after root_transform) gives
+    // us the world reference point for the local Z scale. Local Z 1:1
+    // maps to ellipsoidal h because the 3MX SRSOrigin uses h=0.
+    const bs0=tileset.boundingSphere;
+    const cc0=Cesium.Cartographic.fromCartesian(bs0.center);
+    const rootCZ=tj.root.boundingVolume.box[2];
+    const groundH=cc0.height-(rootCZ-groundLocal);
+    const shift=MESH_CLEARANCE-groundH;
+    const t=Cesium.Cartesian3.subtract(
+     Cesium.Cartesian3.fromRadians(cc0.longitude,cc0.latitude,shift),
+     Cesium.Cartesian3.fromRadians(cc0.longitude,cc0.latitude,0),
+     new Cesium.Cartesian3());
+    tileset.modelMatrix=Cesium.Matrix4.fromTranslation(t);
+    console.log("mesh seated: ground h≈"+groundH.toFixed(2)+
+     "m → "+MESH_CLEARANCE+"m (shift "+shift.toFixed(2)+"m, "+
+     "samples="+minsZ.length+", local-ground="+groundLocal.toFixed(2)+")");
+   }catch(e){console.warn("mesh seat",e);}
+   viewer.scene.primitives.add(tileset);
+
+   // --- Cookie-cutter clip the mesh to the slum boundary ----------------
+   // The drone captured a wider area than the slum itself, so the mesh
+   // spills well beyond the orange survey outline (broken trees, partial
+   // roads outside the focus area, etc.). Cesium's ClippingPolygonCollection
+   // hides every tile FRAGMENT that falls outside the boundary polygon,
+   // leaving just the slum patch — much cleaner framing.
+   //
+   //   inverse:true  → clip OUTSIDE the polygons (keep INSIDE)
+   //
+   // The clip is a vertical extrusion of the boundary's lon/lat ring, which
+   // is exactly what we want for ground-clamped photogrammetry.
+   try{
+    const bLayer=(M.layers.vectors||[]).find(v=>v.id==="boundary");
+    if(bLayer && bLayer.url && Cesium.ClippingPolygon){
+     const bjs=await (await fetch(bLayer.url)).json();
+     const polys=[];
+     for(const f of (bjs.features||[])){
+      const g=f.geometry; if(!g) continue;
+      const rings = g.type==="Polygon"      ? [g.coordinates[0]]
+                  : g.type==="MultiPolygon" ? g.coordinates.map(p=>p[0])
+                  : [];
+      for(const ring of rings){
+       if(!ring || ring.length<3) continue;
+       const positions=ring.map(([lon,lat])=>
+        Cesium.Cartesian3.fromDegrees(lon,lat));
+       polys.push(new Cesium.ClippingPolygon({positions}));
+      }
+     }
+     if(polys.length){
+      tileset.clippingPolygons=new Cesium.ClippingPolygonCollection({
+       polygons:polys, inverse:true,
+      });
+      console.log("mesh clipped to boundary: "+polys.length+" polygon(s)");
+     }
+    }
+   }catch(e){console.warn("mesh clip",e);}
+
+   // Re-aim EVERY camera preset at the 3D-mesh footprint. The ortho is a
+   // long ~1.4 km strip, but the mesh is only a ~230 m patch at its north
+   // end — framing the mesh keeps Aerial, 3D View, Reset and Street View on
+   // the SAME spot, so the ortho is always seen directly under the mesh.
+   try{
+    const bs=tileset.boundingSphere;
+    const cc=Cesium.Cartographic.fromCartesian(bs.center);
+    const lon=Cesium.Math.toDegrees(cc.longitude),
+          lat=Cesium.Math.toDegrees(cc.latitude);
+    const dLat=bs.radius/111320,
+          dLon=bs.radius/(111320*Math.cos(cc.latitude));
+    siteRect=Cesium.Rectangle.fromDegrees(lon-dLon,lat-dLat,lon+dLon,lat+dLat);
+    home=siteRect;
+    M.home={center:[lon,lat],bbox:[lon-dLon,lat-dLat,lon+dLon,lat+dLat]};
+    viewer.camera.setView({destination:siteRect});
+   }catch(e){console.warn("frame on mesh",e);}
+
+   meshRow=lyRow($("L1"),{c:"#6e7681",k:"poly",label:M.layers.mesh.label,count:null,on:true,
+    fn:v=>{tileset.show=v;}});
+   // Mesh opacity — the ortho is the flat ground; fade the mesh so it sits
+   // visibly ON TOP of the ortho photo (the full mesh skin would otherwise
+   // hide the ortho completely). 100% = solid mesh, lower = ortho shows through.
+   const opWrap=document.createElement("div");
+   opWrap.style.cssText="display:flex;align-items:center;gap:8px;"+
+    "padding:2px 0 6px;font-size:11px;color:var(--muted)";
+   const opVal=document.createElement("span");opVal.textContent="100%";
+   opVal.style.cssText="width:34px;text-align:right;flex:none";
+   const op=document.createElement("input");
+   op.type="range";op.min="15";op.max="100";op.value="100";
+   op.style.cssText="flex:1;accent-color:var(--accent);cursor:pointer";
+   op.title="3D mesh opacity — lower it to see the orthophoto underneath";
+   op.oninput=()=>{
+    const a=(+op.value/100).toFixed(2);
+    opVal.textContent=op.value+"%";
+    tileset.style=new Cesium.Cesium3DTileStyle(
+     {color:"color('white', "+a+")"});
+   };
+   opWrap.append(document.createTextNode("Opacity"),op,opVal);
+   $("L1").appendChild(opWrap);
+  }catch(e){
+   console.error("mesh",e);
+   const h=$("hint");h.style.display="block";
+   h.textContent="⚠ 3D mesh failed to load: "+(e.message||e);
+  }
+ }
+
+ // vectors (parallel) — this delivery ships none, so the panel group hides.
+ const vec=M.layers.vectors||[];
+ if(!vec.length)$("vecGroup").style.display="none";
+ setSt("loading survey layers…");
+ const res=await Promise.all(vec.map(async v=>{
+  try{return{v,n:await loadVector(v)};}catch(e){console.error(v.id,e);return{v,n:null};}}));
+ // Layers OFF by default in the panel toggle. The district + town
+ // boundaries span 8-170 km across — at the slum's ~150 m viewport
+ // they paint a single coloured outline through the whole viewport
+ // and add no information. Users can still flip them on if they zoom
+ // out for context. `centroid` is hidden because the boundary already
+ // marks its centre.
+ const DEFAULT_OFF=new Set(["centroid","district_boundary","town_boundary"]);
+ for(const{v,n}of res){if(n===null)continue;const s=STY[v.id]||STY.point;
+  const visible=!DEFAULT_OFF.has(v.id);
+  vecUserShown[v.id]=visible;                // user-intended visibility
+  applyVecShow(v.id);                        // actual = orthoVisible AND user
+  lyRow($("L2"),{c:s.c,k:s.k,label:v.label,count:n,on:visible,
+   fn:vis=>{vecUserShown[v.id]=vis; applyVecShow(v.id);}});}
+
+ // Building-mode rendering: paint polygons + redraw legend on first load and
+ // again whenever the user flips the Type ⇄ Tax-Status toggle.
+ if(ds["buildings"]){
+  applyBuildingStyle();
+  renderLegend();
+  $("legend").style.display="block";
+  $("bmType").onclick=()=>setBldgMode("type");
+  $("bmTax").onclick=()=>setBldgMode("tax");
+ }
+
+ // Building search — "Find building #": fly to the polygon entity in the
+ // BLDG_INDEX and open its info card. Enter key or Go button.
+ const doSearch=()=>{
+  const q=String($("bsInp").value||"").trim();
+  const en=q&&BLDG_INDEX[q];
+  $("bsMiss").style.display=(q&&!en)?"block":"none";
+  if(!en)return;
+  viewer.flyTo(en,{duration:1.2,offset:new Cesium.HeadingPitchRange(
+   0,Cesium.Math.toRadians(-55),120)});
+  showInfo({properties:en.properties});
+ };
+ $("bsBtn").onclick=doSearch;
+ $("bsInp").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){e.preventDefault();doSearch();}
+  else{$("bsMiss").style.display="none";}
+ });
+
+ // --- Alignment calibration mode (multi-point average) -----------
+ // Lets the user measure the shapefile-to-ortho offset by clicking
+ // POLYGON corner -> matching ROOFTOP corner pairs across multiple
+ // buildings. The averaged dx/dy across all pairs is the best
+ // single-translation fit; the per-pair stddev tells us whether
+ // pure translation is enough or whether the misalignment also has
+ // rotation/scale (would show large stddev).
+ //
+ // State machine in `calib`:
+ //   null              -> off
+ //   {step:1, pairs:[]}-> waiting for next polygon click
+ //   {step:2, p1, pairs:[]} -> waiting for matching rooftop click
+ // Click Calibrate button (or press Enter) when in step:1 with >=1
+ // pair recorded to FINALISE and show the averaged shift.
+ let calib=null;
+ const calibMarker=(lon,lat,color)=>viewer.entities.add({
+  position:Cesium.Cartesian3.fromDegrees(lon,lat),
+  point:{pixelSize:13,color:Cesium.Color.fromCssColorString(color),
+   outlineColor:Cesium.Color.WHITE,outlineWidth:2,
+   disableDepthTestDistance:Number.POSITIVE_INFINITY}});
+ const calibLine=(lon1,lat1,lon2,lat2)=>viewer.entities.add({
+  polyline:{positions:Cesium.Cartesian3.fromDegreesArray(
+    [lon1,lat1,lon2,lat2]),
+   width:2,clampToGround:true,
+   material:Cesium.Color.fromCssColorString("#22c55e").withAlpha(0.9)}});
+ let calibEntities=[];
+ const calibClear=()=>{for(const e of calibEntities)viewer.entities.remove(e);
+  calibEntities=[];};
+ const calibSetHint=t=>{const h=$("hint");if(!t){h.style.display="none";return;}
+  h.innerHTML=t;h.style.display="block";};
+ const calibCancel=()=>{calib=null;calibClear();calibSetHint(null);
+  $("calib").classList.remove("on");};
+ // Compute the metric (dx, dy) shift for ONE polygon->rooftop pair.
+ const pairShift=(p,q)=>{
+  const refLat=(p[1]+q[1])/2;
+  return [(q[0]-p[0])*111320*Math.cos(refLat*Math.PI/180),
+          (q[1]-p[1])*110574];
+ };
+ const calibFinalise=()=>{
+  if(!calib||!calib.pairs||!calib.pairs.length){calibCancel();return;}
+  const shifts=calib.pairs.map(([p,q])=>pairShift(p,q));
+  const n=shifts.length;
+  const mean=shifts.reduce((a,s)=>[a[0]+s[0],a[1]+s[1]],[0,0])
+                   .map(v=>v/n);
+  // Per-pair stddev around the mean — high stddev means rotation/scale
+  // is at play and a single translation won't be enough.
+  const sd=shifts.reduce((a,s)=>[a[0]+(s[0]-mean[0])**2,
+                                  a[1]+(s[1]-mean[1])**2],[0,0])
+                  .map(v=>Math.sqrt(v/n));
+  const cmd=`python -m raichur.shift_shp --offset=${mean[0].toFixed(2)},${mean[1].toFixed(2)}`;
+  let pairsList="";
+  shifts.forEach((s,i)=>{
+   pairsList+=`  pair ${i+1}: dx=${s[0]>=0?"+":""}${s[0].toFixed(2)} m, `
+            +`dy=${s[1]>=0?"+":""}${s[1].toFixed(2)} m\n`;
+  });
+  const advice = (sd[0]>2||sd[1]>2)
+   ? "\n\nWARNING: spread > 2 m means a single translation won't fit\n"
+    +"every building -- the misalignment has rotation/scale. Consider\n"
+    +"running the shift anyway (best-fit) and accepting per-feature\n"
+    +"residual noise."
+   : "\n\nSpread is small: a single translation should fit everywhere.";
+  const msg=`Calibration across ${n} pair(s):\n\n`
+   +pairsList
+   +`\n  MEAN:    dx=${mean[0]>=0?"+":""}${mean[0].toFixed(2)} m, `
+   +`dy=${mean[1]>=0?"+":""}${mean[1].toFixed(2)} m\n`
+   +`  STDDEV:  dx=${sd[0].toFixed(2)} m, dy=${sd[1].toFixed(2)} m`
+   +advice
+   +`\n\nRun this from backend/ to apply the shift:\n  ${cmd}`;
+  console.log("[calibrate]",msg);
+  try{navigator.clipboard.writeText(cmd);}catch{}
+  alert(msg+"\n\n(Command copied to clipboard.)");
+  calibCancel();
+ };
+ const calibStart=()=>{calibCancel();calib={step:1,pairs:[]};
+  $("calib").classList.add("on");
+  calibSetHint("Calibrate · click POLYGON corner #1 "
+   +"(repeat across several buildings, then press Enter or click Calibrate again to finish)");};
+ // Single button: toggles on/off, but when ON with >=1 pair clicking
+ // the button FINALISES (computes mean + shows command) instead of
+ // cancelling. Esc cancels without applying.
+ $("calib").onclick=()=>{
+  if(!calib){calibStart();return;}
+  if(calib.step===1&&calib.pairs.length>0){calibFinalise();return;}
+  calibCancel();
+ };
+ window.addEventListener("keydown",e=>{
+  if(!calib)return;
+  if(e.key==="Escape")calibCancel();
+  if(e.key==="Enter"&&calib.step===1&&calib.pairs.length>0)calibFinalise();
+ });
+
+ new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas).setInputAction(c=>{
+  const pk=viewer.scene.pick(c.position);
+  const wp=viewer.scene.pickPosition(c.position);   // world point under cursor
+  let ca=null;
+  if(Cesium.defined(wp))ca=Cesium.Cartographic.fromCartesian(wp);
+  const feat=Cesium.defined(pk)&&pk.id&&pk.id.properties;
+  if(!ca&&feat){const ep=pk.id.position&&pk.id.position.getValue(viewer.clock.currentTime);
+   if(ep)ca=Cesium.Cartographic.fromCartesian(ep);}
+  // exact 3D point clicked (for the 360° orbit pivot)
+  const pc=Cesium.defined(wp)?Cesium.Cartesian3.clone(wp):null;
+  // Calibration mode intercepts left-clicks before the normal feature/
+  // ground-pick flow. Each (polygon -> rooftop) click pair records one
+  // sample; the user can record several across different buildings,
+  // then press Enter / click Calibrate again to finalise to the mean.
+  if(calib&&ca){
+   const lon=Cesium.Math.toDegrees(ca.longitude);
+   const lat=Cesium.Math.toDegrees(ca.latitude);
+   if(calib.step===1){
+    calib.p1=[lon,lat]; calib.step=2;
+    calibEntities.push(calibMarker(lon,lat,"#3b82f6"));   // blue = polygon
+    calibSetHint(`Calibrate · pair ${calib.pairs.length+1}: now click the SAME corner of the ROOFTOP in the photo`);
+    return;
+   }
+   if(calib.step===2){
+    const [lon1,lat1]=calib.p1, lon2=lon, lat2=lat;
+    calibEntities.push(calibMarker(lon2,lat2,"#22c55e"));  // green = rooftop
+    calibEntities.push(calibLine(lon1,lat1,lon2,lat2));    // arrow polygon -> rooftop
+    calib.pairs.push([calib.p1,[lon,lat]]);
+    const s=pairShift(calib.p1,[lon,lat]);
+    // Running mean across all pairs so the user sees how stable it is.
+    const shifts=calib.pairs.map(([p,q])=>pairShift(p,q));
+    const mean=shifts.reduce((a,v)=>[a[0]+v[0],a[1]+v[1]],[0,0])
+                     .map(v=>v/shifts.length);
+    calib.step=1; calib.p1=null;
+    calibSetHint(`Calibrate · pair ${calib.pairs.length} recorded: `
+     +`dx=${s[0]>=0?"+":""}${s[0].toFixed(2)} m, `
+     +`dy=${s[1]>=0?"+":""}${s[1].toFixed(2)} m &nbsp; `
+     +`<b>mean so far: (${mean[0]>=0?"+":""}${mean[0].toFixed(2)}, `
+     +`${mean[1]>=0?"+":""}${mean[1].toFixed(2)}) m</b><br>`
+     +`Click the next POLYGON corner (different building), or press <b>Enter</b> to finish.`);
+    return;
+   }
+  }
+  if(feat){                                  // clicked a survey feature
+   window.__pick=ca?[Cesium.Math.toDegrees(ca.longitude),
+    Cesium.Math.toDegrees(ca.latitude)]:null;
+   window.__pickC=pc;
+   if(pc)setPickMarker(pc);
+   showInfo(pk.id);
+  }else if(ca){                              // clicked the 3D mesh / ground
+   const lon=Cesium.Math.toDegrees(ca.longitude),
+         lat=Cesium.Math.toDegrees(ca.latitude);
+   window.__pick=[lon,lat];window.__pickC=pc;
+   if(pc)setPickMarker(pc);
+   showSpot(lon,lat);
+  }else hideInfo();
+ },Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+ // Start in 3D View framed on the surveyed neighbourhood, with BOTH the
+ // ortho and the 3D mesh on (default) — so the mesh is immediately seen
+ // sitting in the ortho photo at the same location.
+ if(home||tileset)mesh3d();
+ else orthoMap();
+
+ setSt("ready");
+ $("splash").classList.add("hide");
+}
+init();
+</script>
+</body>
+</html>

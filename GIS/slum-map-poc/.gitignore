@@ -1,0 +1,19 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.venv/
+venv/
+myvenv/
+env/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generated web-ready data — ortho tiles, GeoJSON, the staged 187 MB mesh.
+# Regenerated any time from ../data_raychur by the raichur/build_*.py steps.
+backend/data/

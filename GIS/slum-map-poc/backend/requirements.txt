@@ -1,0 +1,9 @@
+# Indira Nagara — Raichur 3D GIS · backend dependencies
+# Install into a Python 3.11/3.12 venv:  pip install -r requirements.txt
+fastapi
+uvicorn[standard]
+python-dotenv
+# Neon Postgres driver. psycopg[binary] ships the libpq wheels so Windows
+# venvs don't need a system PostgreSQL install. Used by raichur.db and the
+# /api/db/* endpoints in main.py.
+psycopg[binary]>=3.1
